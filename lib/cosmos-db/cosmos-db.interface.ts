@@ -7,6 +7,12 @@ export interface AzureCosmosDbOptions extends CosmosClientOptions {
   retryAttempts?: number;
   retryDelay?: number;
   connectionName?: string;
+  /**
+   * Create the database and containers if they do not exist.
+   * Set to `false` when using a read-only key.
+   * @default true
+   */
+  createIfNotExists?: boolean;
 }
 
 export interface AzureCosmosDbOptionsFactory {

@@ -13,7 +13,7 @@ import { getConnectionToken, getuserAgentSuffix, handleRetry } from './cosmos-db
 @Module({})
 export class AzureCosmosDbCoreModule {
   static forRoot(options: AzureCosmosDbOptions): DynamicModule {
-    const { dbName, retryAttempts, retryDelay, connectionName, ...cosmosDbOptions } = options;
+    const { dbName, retryAttempts, retryDelay, connectionName, createIfNotExists = true, ...cosmosDbOptions } = options;
 
     const cosmosConnectionName = getConnectionToken(connectionName);
 
@@ -23,6 +23,9 @@ export class AzureCosmosDbCoreModule {
         await defer(async () => {
           cosmosDbOptions.userAgentSuffix = await getuserAgentSuffix();
           const client = new CosmosClient(cosmosDbOptions);
+          if (!createIfNotExists) {
+            return client.database(dbName);
+          }
           const dbResponse = await client.databases.createIfNotExists({
             id: dbName,
           });
@@ -34,10 +37,15 @@ export class AzureCosmosDbCoreModule {
           .toPromise(),
     };
 
+    const moduleOptionsProvider = {
+      provide: COSMOS_DB_MODULE_OPTIONS,
+      useValue: options,
+    };
+
     return {
       module: AzureCosmosDbCoreModule,
-      providers: [connectionProvider],
-      exports: [connectionProvider],
+      providers: [moduleOptionsProvider, connectionProvider],
+      exports: [moduleOptionsProvider, connectionProvider],
     };
   }
 
@@ -47,11 +55,21 @@ export class AzureCosmosDbCoreModule {
     const connectionProvider = {
       provide: cosmosConnectionName,
       useFactory: async (cosmosModuleOptions: AzureCosmosDbOptions): Promise<any> => {
-        const { dbName, retryAttempts, retryDelay, connectionName, ...cosmosOptions } = cosmosModuleOptions;
+        const {
+          dbName,
+          retryAttempts,
+          retryDelay,
+          connectionName,
+          createIfNotExists = true,
+          ...cosmosOptions
+        } = cosmosModuleOptions;
 
         return await defer(async () => {
           cosmosOptions.userAgentSuffix = await getuserAgentSuffix();
           const client = new CosmosClient(cosmosOptions);
+          if (!createIfNotExists) {
+            return client.database(dbName);
+          }
           const dbResponse = await client.databases.createIfNotExists({
             id: dbName,
           });
@@ -69,7 +87,7 @@ export class AzureCosmosDbCoreModule {
       module: AzureCosmosDbCoreModule,
       imports: options.imports,
       providers: [...asyncProviders, connectionProvider],
-      exports: [connectionProvider],
+      exports: [connectionProvider, COSMOS_DB_MODULE_OPTIONS],
     };
   }
 
