@@ -18,7 +18,12 @@ class Event {
   id: string;
 }
 
+class Report {
+  id: string;
+}
+
 Reflect.defineMetadata(AZURE_COSMOS_DB_ENTITY, { PartitionKey: 'id' }, Event);
+Reflect.defineMetadata(AZURE_COSMOS_DB_ENTITY, { PartitionKey: 'id' }, Report);
 
 interface MockCosmos {
   databases: { createIfNotExists: jest.Mock };
@@ -30,7 +35,7 @@ interface MockCosmos {
   containerHandle: { id: string };
 }
 
-function mockCosmosClient(): MockCosmos {
+function createMockCosmosClient(): MockCosmos & { client: Record<string, unknown> } {
   const containerHandle = { id: 'events' };
   const databaseHandle = {
     containers: {
@@ -44,10 +49,15 @@ function mockCosmosClient(): MockCosmos {
     },
     database: jest.fn().mockReturnValue(databaseHandle),
   };
+  return { ...client, client, databaseHandle, containerHandle };
+}
+
+function mockCosmosClient(): MockCosmos {
+  const { client, ...mock } = createMockCosmosClient();
   MockCosmosClient.mockImplementation(function () {
     return client;
   });
-  return { ...client, databaseHandle, containerHandle };
+  return mock;
 }
 
 const baseOptions = {
@@ -154,5 +164,70 @@ describe('Azure Cosmos DB createIfNotExists option', () => {
         expect(databaseHandle.containers.createIfNotExists).not.toHaveBeenCalled();
       });
     }
+
+    const connectionOrders = [
+      ['default first', 'reports-first'],
+      ['reports first', 'default-first'],
+    ] as const;
+
+    for (const [label, order] of connectionOrders) {
+      it(`keeps options separate per connection (${label})`, async () => {
+        const defaultClient = createMockCosmosClient();
+        const reportsClient = createMockCosmosClient();
+        MockCosmosClient.mockImplementation((options: { endpoint: string }) =>
+          options.endpoint.includes('reports') ? reportsClient.client : defaultClient.client,
+        );
+
+        const defaultRoot = AzureCosmosDbModule.forRoot(baseOptions);
+        const reportsRoot = AzureCosmosDbModule.forRoot({
+          ...baseOptions,
+          dbName: 'reports-db',
+          endpoint: 'https://reports.documents.azure.com:443/',
+          connectionName: 'reports',
+          createIfNotExists: false,
+        });
+        const roots = order === 'reports-first' ? [reportsRoot, defaultRoot] : [defaultRoot, reportsRoot];
+
+        const moduleRef = await Test.createTestingModule({
+          imports: [
+            ...roots,
+            AzureCosmosDbModule.forFeature([{ dto: Event }]),
+            AzureCosmosDbModule.forFeature([{ dto: Report }], 'reports'),
+          ],
+        }).compile();
+
+        expect(moduleRef.get(getModelToken('Event'))).toBe(defaultClient.containerHandle);
+        expect(defaultClient.databaseHandle.containers.createIfNotExists).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'events' }),
+        );
+        expect(defaultClient.databaseHandle.container).not.toHaveBeenCalled();
+
+        expect(moduleRef.get(getModelToken('Report'))).toBe(reportsClient.containerHandle);
+        expect(reportsClient.databaseHandle.container).toHaveBeenCalledWith('reports');
+        expect(reportsClient.databaseHandle.containers.createIfNotExists).not.toHaveBeenCalled();
+      });
+    }
+
+    it('works with a connection provider and no forRoot', async () => {
+      const { databaseHandle, containerHandle } = mockCosmosClient();
+      const connectionToken = getConnectionToken('custom');
+
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          {
+            module: class CustomCosmosConnectionModule {},
+            global: true,
+            providers: [{ provide: connectionToken, useValue: databaseHandle }],
+            exports: [connectionToken],
+          },
+          AzureCosmosDbModule.forFeature([{ dto: Event }], 'custom'),
+        ],
+      }).compile();
+
+      expect(moduleRef.get(getModelToken('Event'))).toBe(containerHandle);
+      expect(databaseHandle.containers.createIfNotExists).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'events' }),
+      );
+    });
   });
 });

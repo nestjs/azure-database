@@ -1,8 +1,7 @@
 import { ContainerDefinition, Database, DataType, IndexKind } from '@azure/cosmos';
-import { COSMOS_DB_MODULE_OPTIONS } from './cosmos-db.constants';
 import { AZURE_COSMOS_DB_ENTITY } from './cosmos-db.decorators';
 import { AzureCosmosDbOptions } from './cosmos-db.interface';
-import { getConnectionToken, getModelToken, pluralize } from './cosmos-db.utils';
+import { getConnectionToken, getModelToken, getModuleOptionsToken, pluralize } from './cosmos-db.utils';
 
 export interface PartitionKeyValues {
   PartitionKey: string;
@@ -67,7 +66,7 @@ export function createAzureCosmosDbProviders(
 
       return coResponse.container;
     },
-    inject: [getConnectionToken(connectionName), COSMOS_DB_MODULE_OPTIONS],
+    inject: [getConnectionToken(connectionName), { token: getModuleOptionsToken(connectionName), optional: true }],
   }));
   return providers;
 }
