@@ -166,8 +166,8 @@ describe('Azure Cosmos DB createIfNotExists option', () => {
     }
 
     const connectionOrders = [
-      ['default first', 'reports-first'],
-      ['reports first', 'default-first'],
+      ['default first', 'default-first'],
+      ['reports first', 'reports-first'],
     ] as const;
 
     for (const [label, order] of connectionOrders) {
@@ -207,6 +207,37 @@ describe('Azure Cosmos DB createIfNotExists option', () => {
         expect(reportsClient.databaseHandle.containers.createIfNotExists).not.toHaveBeenCalled();
       });
     }
+
+    it('keeps options separate per connection with forRootAsync', async () => {
+      const defaultClient = createMockCosmosClient();
+      const reportsClient = createMockCosmosClient();
+      MockCosmosClient.mockImplementation((options: { endpoint: string }) =>
+        options.endpoint.includes('reports') ? reportsClient.client : defaultClient.client,
+      );
+
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          AzureCosmosDbModule.forRootAsync({
+            connectionName: 'reports',
+            useFactory: () => ({
+              ...baseOptions,
+              endpoint: 'https://reports.documents.azure.com:443/',
+              createIfNotExists: false,
+            }),
+          }),
+          AzureCosmosDbModule.forRootAsync({ useFactory: () => baseOptions }),
+          AzureCosmosDbModule.forFeature([{ dto: Event }]),
+          AzureCosmosDbModule.forFeature([{ dto: Report }], 'reports'),
+        ],
+      }).compile();
+
+      expect(moduleRef.get(getModelToken('Event'))).toBe(defaultClient.containerHandle);
+      expect(moduleRef.get(getModelToken('Report'))).toBe(reportsClient.containerHandle);
+      expect(defaultClient.databaseHandle.containers.createIfNotExists).toHaveBeenCalledTimes(1);
+      expect(reportsClient.databaseHandle.container).toHaveBeenCalledWith('reports');
+      expect(reportsClient.databases.createIfNotExists).not.toHaveBeenCalled();
+      expect(reportsClient.databaseHandle.containers.createIfNotExists).not.toHaveBeenCalled();
+    });
 
     it('works with a connection provider and no forRoot', async () => {
       const { databaseHandle, containerHandle } = mockCosmosClient();
