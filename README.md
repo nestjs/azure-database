@@ -155,6 +155,8 @@ import { Event } from './event.entity';
 export class EventModule {}
 ```
 
+> By default, the module creates the database and containers if they do not exist. When using a read-only key, set `createIfNotExists: false` to skip these write operations; the database and containers must already exist.
+
 #### CRUD operations
 
 0. Create a service that will abstract the CRUD operations:

@@ -1,6 +1,7 @@
 import { ContainerDefinition, Database, DataType, IndexKind } from '@azure/cosmos';
 import { AZURE_COSMOS_DB_ENTITY } from './cosmos-db.decorators';
-import { getConnectionToken, getModelToken, pluralize } from './cosmos-db.utils';
+import { AzureCosmosDbOptions } from './cosmos-db.interface';
+import { getConnectionToken, getModelToken, getModuleOptionsToken, pluralize } from './cosmos-db.utils';
 
 export interface PartitionKeyValues {
   PartitionKey: string;
@@ -12,7 +13,7 @@ export function createAzureCosmosDbProviders(
 ) {
   const providers = (models || []).map(model => ({
     provide: getModelToken(model.dto.name),
-    useFactory: async (database: Database) => {
+    useFactory: async (database: Database, options?: AzureCosmosDbOptions) => {
       const entityDescriptor = Reflect.getMetadata(AZURE_COSMOS_DB_ENTITY, model.dto) as PartitionKeyValues;
       const partitionKey = entityDescriptor ? entityDescriptor.PartitionKey : null;
       const containerName = model.collection ?? pluralize(model.dto.name);
@@ -56,11 +57,16 @@ export function createAzureCosmosDbProviders(
           paths: [`/${partitionKey}`],
         };
       }
+
+      if (options?.createIfNotExists === false) {
+        return database.container(containerName);
+      }
+
       const coResponse = await database.containers.createIfNotExists(containerOptions);
 
       return coResponse.container;
     },
-    inject: [getConnectionToken(connectionName)],
+    inject: [getConnectionToken(connectionName), { token: getModuleOptionsToken(connectionName), optional: true }],
   }));
   return providers;
 }

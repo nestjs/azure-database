@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { delay, retryWhen, scan } from 'rxjs/operators';
-import { DEFAULT_DB_CONNECTION } from './cosmos-db.constants';
+import { COSMOS_DB_MODULE_OPTIONS, DEFAULT_DB_CONNECTION } from './cosmos-db.constants';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 
@@ -24,6 +24,10 @@ export function getModelToken(model: string) {
 
 export function getConnectionToken(name?: string) {
   return name && name !== DEFAULT_DB_CONNECTION ? `${name}AzureCosmosDbConnection` : DEFAULT_DB_CONNECTION;
+}
+
+export function getModuleOptionsToken(name?: string) {
+  return name && name !== DEFAULT_DB_CONNECTION ? `${name}AzureCosmosDbModuleOptions` : COSMOS_DB_MODULE_OPTIONS;
 }
 
 export function handleRetry(retryAttempts = 9, retryDelay = 3000): <T>(source: Observable<T>) => Observable<T> {
